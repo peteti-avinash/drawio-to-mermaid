@@ -1,0 +1,163 @@
+// Runs the page in Chrome: npm run test:browser
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname } from 'node:path';
+import { chromium } from 'playwright-core';
+import { quote } from '../src/mermaid.js';
+import { arrow, model, shape } from './helpers.js';
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.drawio': 'application/xml' };
+const root = new URL('../', import.meta.url);
+const server = createServer((request, response) => {
+  const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html');
+  try {
+    const body = readFileSync(new URL(`.${path}`, root));
+    response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
+const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], viewport: { width: 1200, height: 900 } });
+const page = await context.newPage();
+const problems = [];
+const outside = [];
+page.on('pageerror', (error) => problems.push(String(error)));
+page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+page.on('request', (request) => /^(https?|wss?):/.test(request.url()) && !request.url().startsWith(origin) && outside.push(request.url()));
+
+const upload = (name, text) => page.setInputFiles('#file', { name, mimeType: 'application/xml', buffer: Buffer.from(text) });
+const nodes = () => page.locator('#preview svg g.node').count();
+const drawn = (count) => page.waitForFunction((n) => document.querySelectorAll('#preview svg g.node').length === n, count);
+const code = () => page.inputValue('#code');
+const step = async (name, run) => {
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    console.log(`FAIL ${name}\n     ${error.stack}`);
+    process.exitCode = 1;
+  }
+};
+
+await page.goto(origin);
+
+await step('the example is converted and drawn', async () => {
+  await page.click('#example');
+  await drawn(8);
+  assert.equal(await code(), readFileSync(new URL('examples/order.mmd', root), 'utf8'));
+  assert.match(await page.innerText('#notes'), /Left out[\s\S]*1 text belongs to no shape[\s\S]*Changed/);
+});
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page.png` });
+
+await step('the preview fits, or is shown in full size', async () => {
+  const height = () => page.evaluate(() => {
+    const preview = document.getElementById('preview');
+    return [preview.querySelector('svg').getBoundingClientRect().height, preview.clientHeight];
+  });
+  const [fitted, room] = await height();
+  assert.ok(fitted <= room && fitted > room * 0.8, `${fitted} in ${room}`);
+  await page.check('#full');
+  const [full] = await height();
+  assert.ok(full > room, `${full} in ${room}`);
+  await page.uncheck('#full');
+});
+
+await step('copy for Markdown', async () => {
+  await page.click('#copy-markdown');
+  await page.waitForFunction(() => document.getElementById('status').textContent === 'Copied');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `\`\`\`mermaid\n${(await code()).trim()}\n\`\`\`\n`);
+});
+
+await step('pages, direction and colors', async () => {
+  const two = `<mxfile><diagram name="One">${model(shape('a', 'A', [0, 0], 'fillColor=#ff0000;'))}</diagram><diagram name="Two">${model(shape('a', 'A'), shape('b', 'B', [0, 90]), arrow('e', 'a', 'b'))}</diagram></mxfile>`;
+  await upload('two.drawio', two);
+  await drawn(1);
+  assert.match(await code(), /fill:#ff0000/);
+  await page.uncheck('#colors');
+  assert.doesNotMatch(await code(), /fill/);
+  await page.selectOption('#page', { label: 'Two' });
+  await drawn(2);
+  await page.selectOption('#direction', 'RL');
+  assert.match(await code(), /^flowchart RL/);
+  assert.equal(await page.locator('#page').inputValue(), '1');
+  await page.selectOption('#direction', '');
+  await page.check('#colors');
+});
+
+await step('shapes copied in draw.io can be pasted', async () => {
+  await page.locator('h1').click();
+  await page.evaluate((text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+  }, encodeURIComponent(model(shape('a', 'Pasted'))));
+  await drawn(1);
+  assert.match(await code(), /pasted\["Pasted"\]/);
+});
+
+await step('edits in the text are drawn', async () => {
+  await page.fill('#code', 'flowchart TD\n  a --> b --> c');
+  await drawn(3);
+  await page.fill('#code', 'flowchart TD\n  a --> ');
+  await page.waitForFunction(() => /Mermaid cannot draw this/.test(document.getElementById('preview').textContent));
+});
+
+await step('other files give a message', async () => {
+  await upload('note.txt', 'hello');
+  assert.match(await page.innerText('#error'), /not a draw\.io diagram/);
+  await upload('seq.drawio', model(shape('a', 'a', [0, 0], 'shape=umlLifeline;'), shape('b', 'b', [200, 0], 'shape=umlLifeline;')));
+  assert.match(await page.innerText('#error'), /sequence diagram/);
+});
+
+await step('labels cannot run code', async () => {
+  const labels = ['<img src=x onerror="window.hacked=1">', '"]\nclick a call alert()', '<script>window.hacked=1</script>', '%%{init: {"securityLevel":"loose"}}%%', '[x](javascript:window.hacked=1)'];
+  await upload('bad.drawio', model(...labels.map((label, i) => shape(`s${i}`, label, [0, i * 60], ''))));
+  await drawn(labels.length);
+  const plain = (text) => text.replace(/[\s\u200b\ufeff]+/g, '');
+  const text = plain(await page.locator('#preview svg').textContent());
+  for (const label of labels) for (const line of label.split('\n')) assert.ok(text.includes(plain(line)), line);
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+  assert.equal(await page.locator('#preview img, #preview script').count(), 0);
+  assert.equal(await nodes(), labels.length);
+});
+
+await step('labels are shown as they are', async () => {
+  const lines = ['1. first', '2) b', '- item', '* star', '# heading', '> quote', '**bold** __x__', 'a*b*c', '0..*', 'a_b_c', '~~s~~', '~/a/~b', '`code`', '---', '===', '***', '____', '~~~', '| a | b |', '--- | ---',
+    'https://example.com/a_b', 'www.example.com', 'me@example.com', '[a](b)', '![a](b)', 'C:\\new\\*', '\\', '&amp; &#35; #35;', '50 %% x', 'fa:fa-car x', '$$x$$', '{a} [b] (c) |d|', 'a --> b;', 'end', '日本語 🎉', '"', "'", '<br>'];
+  const labels = lines.flatMap((line) => [line, `${line}\nsecond`, `first\n${line}\n${line}`]);
+  const wrong = await page.evaluate(async (items) => {
+    const clean = (text) => text.replace(/[\s\u200b\ufeff]+/g, '').replace(/ˋ/g, '`');
+    const bad = [];
+    for (const [index, [label, quoted]] of items.entries()) {
+      for (const [kind, text] of [['node', `a[${quoted}]`], ['edge', `a[" "] -->|${quoted}| b[" "]`], ['cluster', `subgraph s [${quoted}]\na[" "]\nend`]]) {
+        const { svg } = await window.mermaid.render(`label-${kind}-${index}`, `flowchart TD\n${text}`);
+        const shown = new DOMParser().parseFromString(svg, 'text/html').querySelector({ node: 'g.node', edge: 'g.edgeLabels', cluster: 'g.cluster' }[kind]).textContent;
+        if (clean(shown) !== clean(label)) bad.push(`${kind} ${JSON.stringify(label)}: ${JSON.stringify(shown)}`);
+      }
+    }
+    return bad;
+  }, labels.map((label) => [label, quote(label)]));
+  assert.deepEqual(wrong, []);
+});
+
+await step('fits on a phone', async () => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.click('#example');
+  await drawn(8);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/phone.png` });
+});
+
+await step('nothing leaves the computer', async () => {
+  assert.deepEqual(outside, []);
+  assert.deepEqual(problems, []);
+  assert.equal(await page.evaluate(() => fetch('https://example.com').then(() => 'sent', () => 'blocked')), 'blocked');
+});
+
+await browser.close();
+server.close();

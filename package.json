@@ -1,0 +1,44 @@
+{
+  "name": "drawio-to-mermaid",
+  "version": "0.1.0",
+  "description": "Convert draw.io (diagrams.net) diagrams to Mermaid flowcharts, in the browser or on the command line.",
+  "keywords": [
+    "drawio",
+    "draw.io",
+    "diagrams.net",
+    "mermaid",
+    "converter",
+    "flowchart",
+    "diagram",
+    "diagram-as-code",
+    "markdown",
+    "cli"
+  ],
+  "homepage": "https://peteti-avinash.github.io/drawio-to-mermaid/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peteti-avinash/drawio-to-mermaid.git"
+  },
+  "bugs": "https://github.com/peteti-avinash/drawio-to-mermaid/issues",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "drawio-to-mermaid": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "src"
+  ],
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "engines": {
+    "node": ">=18.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

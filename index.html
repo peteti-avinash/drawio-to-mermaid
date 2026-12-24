@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>draw.io to Mermaid converter</title>
+  <meta name="description" content="Turn a draw.io (diagrams.net) diagram into Mermaid text for GitHub, GitLab, Notion or Obsidian. Free, open source, and the file never leaves your computer.">
+  <link rel="canonical" href="https://peteti-avinash.github.io/drawio-to-mermaid/">
+  <!-- The browser itself blocks this page from sending anything to another server. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta property="og:title" content="draw.io to Mermaid converter">
+  <meta property="og:description" content="Turn a draw.io diagram into Mermaid text. The file never leaves your computer.">
+  <meta property="og:image" content="https://peteti-avinash.github.io/drawio-to-mermaid/docs/example.png">
+  <link rel="icon" href="docs/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site/style.css">
+  <script type="module" src="site/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>draw.io to Mermaid</h1>
+    <p>Turn a draw.io diagram into Mermaid text that GitHub, GitLab, Notion and Obsidian can show.</p>
+  </header>
+
+  <main>
+    <section id="input" aria-label="Diagram">
+      <label id="drop" for="file">
+        <strong>Drop a draw.io file here</strong>, or click to choose one
+        <small>.drawio, .xml, or a .png, .svg or .html file with a copy of the diagram in it</small>
+      </label>
+      <input type="file" id="file" class="hidden" accept=".drawio,.dio,.xml,.png,.svg,.html,.htm">
+      <p class="actions">You can also select shapes in draw.io, copy them and paste them here.
+        <button type="button" id="example" class="link">Try an example</button></p>
+      <p id="error" role="alert" hidden></p>
+    </section>
+
+    <section id="result" aria-label="Result" hidden>
+      <div id="bar">
+        <strong id="name"></strong>
+        <label id="page-field">Page <select id="page"></select></label>
+        <label>Direction
+          <select id="direction">
+            <option value="">Automatic</option>
+            <option value="TD">Top to bottom</option>
+            <option value="LR">Left to right</option>
+            <option value="BT">Bottom to top</option>
+            <option value="RL">Right to left</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="colors" checked> Colors</label>
+      </div>
+      <div id="columns">
+        <div class="panel">
+          <h2>Preview <label><input type="checkbox" id="full"> Full size</label></h2>
+          <div id="preview" role="img" aria-label="Preview of the Mermaid diagram"></div>
+        </div>
+        <div class="panel">
+          <h2>Mermaid text</h2>
+          <textarea id="code" spellcheck="false" aria-label="Mermaid text"></textarea>
+          <p class="buttons">
+            <button type="button" id="copy-markdown">Copy for Markdown</button>
+            <button type="button" id="copy">Copy text only</button>
+            <button type="button" id="download">Download .mmd</button>
+            <span id="status" role="status"></span>
+          </p>
+        </div>
+      </div>
+      <div id="notes"></div>
+    </section>
+
+    <section class="about">
+      <h2>What it does</h2>
+      <p>Shapes, arrows, labels, colors, groups and swimlanes become a Mermaid flowchart. Arrows that only look attached are joined to the shape they point at, and
+        loose texts such as "Yes" and "No" become the label of their arrow. Mermaid lays the diagram out by itself, so positions change.
+        Whatever does not fit in a flowchart is listed below the result, so that nothing goes missing unnoticed.</p>
+      <h2>Your file stays with you</h2>
+      <p>The conversion runs in your browser. There is no upload, no account and no tracking.</p>
+      <h2>On the command line</h2>
+      <pre><code>npx github:peteti-avinash/drawio-to-mermaid diagram.drawio</code></pre>
+      <p>It can also keep the diagrams in a README up to date. <a href="https://github.com/peteti-avinash/drawio-to-mermaid">Source code and documentation on GitHub</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Free and open source (MIT). Not affiliated with draw.io or Mermaid.
+      <a href="https://github.com/peteti-avinash/drawio-to-mermaid/issues">Report a problem</a></p>
+  </footer>
+</body>
+</html>
