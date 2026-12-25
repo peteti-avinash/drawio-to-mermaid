@@ -170,13 +170,13 @@ Some things to know about tables and classes:
 Needs [Node.js](https://nodejs.org) 18.3 or newer. There is nothing to install:
 
 ```sh
-npx github:peteti-avinash/drawio-to-mermaid diagram.drawio
-npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --page 2 --output diagram.mmd
-npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --markdown > diagram.md
-npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --flowchart
+npx --allow-git=root github:peteti-avinash/drawio-to-mermaid diagram.drawio
+npx --allow-git=root github:peteti-avinash/drawio-to-mermaid diagram.drawio --page 2 --output diagram.mmd
+npx --allow-git=root github:peteti-avinash/drawio-to-mermaid diagram.drawio --markdown > diagram.md
+npx --allow-git=root github:peteti-avinash/drawio-to-mermaid diagram.drawio --flowchart
 ```
 
-`--help` lists all options.
+`--help` lists all options. (`--allow-git=root` is there for npm 12, which does not run programs from GitHub without it. Older versions ignore it.)
 
 ### Keep the diagrams in a README up to date
 
@@ -189,7 +189,7 @@ Put a line like this in any Markdown file, with the path of the diagram and, if 
 Then run this after each change in draw.io. It writes the Mermaid text below that line, and replaces it the next time:
 
 ```sh
-npx github:peteti-avinash/drawio-to-mermaid --update README.md
+npx --allow-git=root github:peteti-avinash/drawio-to-mermaid --update README.md
 ```
 
 With `--check` it changes nothing and fails if the text is out of date, which is useful in a CI job. The diagrams at the top of this page are made this way.
