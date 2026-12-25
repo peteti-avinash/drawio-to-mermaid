@@ -66,7 +66,8 @@ h2 label { margin-left: .75rem; font-weight: normal; color: var(--soft); }
 #notes .plain { padding-left: 1rem; }
 
 .about { max-width: 46rem; }
-.about p { margin: 0 0 1rem; }
+.about p, .about ol { margin: 0 0 1rem; }
+.about ol { padding-left: 1.5rem; }
 pre { margin: 0 0 .75rem; padding: .7rem .9rem; overflow-x: auto; border-radius: 8px; background: var(--panel); }
 footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .9rem; }
 @media (max-width: 760px) {
