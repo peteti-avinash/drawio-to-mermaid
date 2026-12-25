@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { convert, describeNotes, DIRECTIONS } from './src/index.js';
 import { toMarkdown, updateMarkdown } from './src/markdown.js';
 
-const HELP = `Converts draw.io diagrams to Mermaid flowcharts.
+const HELP = `Converts draw.io diagrams to Mermaid flowcharts and sequence diagrams.
 
 Usage
   drawio-to-mermaid <file> [options]
@@ -18,8 +18,8 @@ Options
   -o, --output <file>     write to this file instead of the screen
   -p, --page <page>       the number or the name of the page to convert
   -d, --direction <dir>   ${DIRECTIONS.join(', ')}; found from the drawing if left out
-      --no-colors         leave the colors out
-  -m, --markdown          write Markdown, with a code block for each page
+      --no-colors         leave the colors out (sequence diagrams have none)
+  -m, --markdown          write Markdown, with a code block for each diagram
   -q, --quiet             do not list what was left out or changed
   -u, --update            fill in the diagrams of Markdown files, below lines like
                           <!-- drawio: docs/flow.drawio --> or
@@ -28,6 +28,8 @@ Options
   -h, --help              show this help
   -v, --version           show the version
 `;
+
+const EMPTY = 'there are no shapes with text or arrows to convert.';
 
 function main() {
   const { values, positionals } = parseArgs({
@@ -59,33 +61,33 @@ function main() {
 
   const [file] = positionals;
   const pages = convert(readFileSync(file === '-' ? 0 : file), options);
-  const chosen = values.page === undefined ? pages.filter((page) => page.code) : [findPage(pages, values.page, file)];
-  if (!chosen.length || !chosen[0].code) throw new Error(`${file}: ${whyEmpty(values.page === undefined ? pages : chosen)}`);
+  const chosen = (values.page === undefined ? pages : findPage(pages, values.page, file)).filter((page) => page.code);
+  if (!chosen.length) throw new Error(`${file}: ${EMPTY}`);
   const asMarkdown = values.markdown || /\.(md|markdown)$/i.test(values.output ?? '');
   if (chosen.length > 1 && !asMarkdown) {
-    const names = pages.map((page, index) => `  ${index + 1}  ${page.name}${page.code ? '' : ' (nothing to convert)'}`).join('\n');
-    throw new Error(`${file} has several pages. Choose one with --page, or get all of them with --markdown.\n${names}`);
+    const list = (values.page === undefined ? pages : chosen).map((page) => `  ${page.page}  ${page.name}${page.code ? '' : ' (nothing to convert)'}`).join('\n');
+    const what = chosen.every(({ page }) => page === chosen[0].page) ? `Page "${chosen[0].pageName}" has several diagrams. Choose one by its name` : `${file} has several pages. Choose one`;
+    throw new Error(`${what} with --page, or get all of them with --markdown.\n${list}`);
   }
   const text = asMarkdown ? toMarkdown(chosen) : chosen[0].code;
   if (values.output) writeFileSync(values.output, text);
   else process.stdout.write(text);
   if (!values.quiet) {
     if (asMarkdown && values.page === undefined) {
-      for (const page of pages) if (!page.code) console.error(`${page.name}: ${whyEmpty([page])}`);
+      for (const page of pages) if (!page.code) console.error(`${page.name}: ${EMPTY}`);
     }
     for (const page of chosen) report(page, chosen.length > 1);
   }
 }
 
+/** The diagrams of a page, or one of them. */
 function findPage(pages, wanted, file) {
-  const page = pages.find(({ name }) => name === wanted) ?? (/^\d+$/.test(wanted) ? pages[wanted - 1] : undefined);
-  if (page) return page;
+  const tests = [({ name }) => name === wanted, ({ pageName }) => pageName === wanted, ({ page }) => String(page) === wanted];
+  for (const test of tests) {
+    const found = pages.filter(test);
+    if (found.length) return found[0].name === wanted ? [found[0]] : found.filter(({ page }) => page === found[0].page);
+  }
   throw new Error(`${file} has no page "${wanted}". Its pages: ${pages.map(({ name }) => name).join(', ')}`);
-}
-
-function whyEmpty(pages) {
-  if (pages.some((page) => page.unsupported === 'sequence')) return 'this is a sequence diagram, and only flowcharts can be converted so far.';
-  return 'there are no shapes with text or arrows to convert.';
 }
 
 function report(page, withName) {
@@ -104,8 +106,8 @@ function updateFiles(files, options, { check, quiet }) {
     const before = readFileSync(file, 'utf8');
     const { text, count } = updateMarkdown(before, (target, wanted) => {
       const pages = convert(readFileSync(resolve(dirname(file), target)), options);
-      const page = wanted === undefined ? pages.find(({ code }) => code) ?? pages[0] : findPage(pages, wanted, target);
-      if (!page?.code) throw new Error(`${target}: ${whyEmpty([page ?? {}])}`);
+      const page = (wanted === undefined ? pages : findPage(pages, wanted, target)).find(({ code }) => code);
+      if (!page) throw new Error(`${target}: ${EMPTY}`);
       return page.code;
     });
     if (!count) throw new Error(`${file} has no line like <!-- drawio: flow.drawio -->.`);

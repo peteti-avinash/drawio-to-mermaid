@@ -1,4 +1,4 @@
-import { readCells } from './cells.js';
+import { edgeTexts } from './cells.js';
 import { area, center, contains, distanceToBorder, distanceToBox, distanceToPath, gaps } from './geometry.js';
 import { iconName, mermaidEnd, mermaidShape, webLink } from './shapes.js';
 
@@ -21,7 +21,6 @@ const DECISION_BONUS = 8;
  * @property {Item | undefined} mergedInto
  *
  * @typedef {{from: Item, to: Item, labels: string[], startEnd: string, endEnd: string, dashed: boolean, width: number, order: number}} Link
- * @typedef {{kind: string, items: string[], count: number}} Note
  */
 
 const rowLike = (cell) => cell.shape === 'text' || cell.shape === 'line' || cell.shape === 'partialRectangle' || cell.shape === 'tableRow'
@@ -36,17 +35,11 @@ const oneLine = (text) => text.replace(/\n/g, ' ');
  * Works out what the drawing means: which shapes and arrows there are, what is
  * inside what, and which loose text belongs to which arrow. Everything that is
  * left out or guessed is listed in the notes.
+ *
+ * @param {import('./cells.js').Cell[]} cells
+ * @param {(kind: string, text?: string) => void} note
  */
-export function readDiagram(model) {
-  const cells = [...readCells(model).values()];
-  const notes = new Map();
-  const note = (kind, text) => {
-    if (!notes.has(kind)) notes.set(kind, { kind, items: [], count: 0 });
-    const entry = notes.get(kind);
-    entry.count++;
-    if (text) entry.items.push(oneLine(text));
-  };
-
+export function readDiagram(cells, note) {
   const items = new Map();
   const edgeCells = [];
   const edgeLabels = new Map();
@@ -71,10 +64,6 @@ export function readDiagram(model) {
   for (const item of items.values()) item.parent = items.get(item.cell.parent);
   const all = [...items.values()];
 
-  if (all.filter((item) => item.cell.shape === 'umlLifeline').length > 1) {
-    return { items: [], links: [], unsupported: 'sequence', notes: [] };
-  }
-
   joinTables(all, note);
   const edges = attachEdges(edgeCells, edgeLabels, items, all, note);
   joinGroups(all, edges);
@@ -89,7 +78,7 @@ export function readDiagram(model) {
     if (item.cell.link && !webLink(item.cell.link)) note('links', item.label);
     if (!item.children.length && !mermaidShape(item.cell).exact) note('shapes', item.label);
   }
-  return { items: roots, links, notes: [...notes.values()], math: model.attributes.math === '1', title: title && oneLine(title.label) };
+  return { items: roots, links, title: title && oneLine(title.label) };
 }
 
 function closest(cell, test) {
@@ -169,9 +158,7 @@ function attachEdges(edgeCells, edgeLabels, items, all, note) {
 
   const edges = [];
   for (const cell of edgeCells) {
-    // from the start of the arrow (-1) to its end (1)
-    const labels = [cell, ...(edgeLabels.get(cell) ?? [])].filter((part) => part.label)
-      .sort((a, b) => a.geometry.x - b.geometry.x).map((part) => part.label);
+    const labels = edgeTexts(cell, edgeLabels.get(cell));
     const label = labels.join(' ');
     let from = resolve(byId.get(cell.source));
     let to = resolve(byId.get(cell.target));

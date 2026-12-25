@@ -1,0 +1,20 @@
+---
+title: "Sign in"
+---
+sequenceDiagram
+  actor User
+  participant Web_page as Web page
+  participant Sign_in_service as Sign-in service
+  participant Accounts
+  User->>+Web_page: enter name and password
+  Web_page->>+Sign_in_service: sign in
+  Sign_in_service->>+Accounts: find account
+  Accounts-->>-Sign_in_service: account
+  Sign_in_service->>Sign_in_service: check password
+  alt password is right
+    Sign_in_service-->>Web_page: session
+  else
+    Sign_in_service-->>-Web_page: error
+  end
+  Note over Accounts: After five wrong passwords, the account is locked<br/>for an hour.
+  Web_page-->>-User: start page, or a message

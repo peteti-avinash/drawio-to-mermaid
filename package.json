@@ -1,7 +1,7 @@
 {
   "name": "drawio-to-mermaid",
-  "version": "0.1.0",
-  "description": "Convert draw.io (diagrams.net) diagrams to Mermaid flowcharts, in the browser or on the command line.",
+  "version": "0.2.0",
+  "description": "Convert draw.io (diagrams.net) diagrams to Mermaid flowcharts and sequence diagrams, in the browser or on the command line.",
   "keywords": [
     "drawio",
     "draw.io",
@@ -9,6 +9,7 @@
     "mermaid",
     "converter",
     "flowchart",
+    "sequence-diagram",
     "diagram",
     "diagram-as-code",
     "markdown",

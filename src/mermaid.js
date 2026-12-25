@@ -15,10 +15,10 @@ const RESERVED = new Set(['end', 'graph', 'flowchart', 'subgraph', 'style', 'lin
 export const DIRECTIONS = ['TD', 'LR', 'BT', 'RL'];
 
 /**
- * @param {{items: import('./diagram.js').Item[], links: import('./diagram.js').Link[], math?: boolean, title?: string}} diagram
- * @param {{direction?: string, colors?: boolean}} options
+ * @param {{items: import('./diagram.js').Item[], links: import('./diagram.js').Link[], title?: string}} diagram
+ * @param {{direction?: string, colors?: boolean, math?: boolean}} options
  */
-export function writeMermaid({ items, links, math, title }, { direction, colors = true } = {}) {
+export function writeMermaid({ items, links, title }, { direction, colors = true, math = false } = {}) {
   const main = direction ?? flowDirection(links) ?? spreadDirection(items);
   const ids = nameItems(sortItems(items, main), main);
   const lines = title ? ['---', `title: ${JSON.stringify(title)}`, '---'] : [];

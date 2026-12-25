@@ -18,7 +18,7 @@ export function model(...cells) {
   return `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel>`;
 }
 
-/** Converts the cells, without colors, and gives the lines after "flowchart". */
+/** Converts the cells, without colors, and gives the lines after "flowchart" or "sequenceDiagram". */
 export function lines(...cells) {
   return convert(model(...cells), { colors: false })[0].code.trim().split('\n').slice(1).map((line) => line.trim());
 }

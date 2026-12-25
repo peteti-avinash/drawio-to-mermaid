@@ -29,7 +29,9 @@
       </label>
       <input type="file" id="file" class="hidden" accept=".drawio,.dio,.xml,.png,.svg,.html,.htm">
       <p class="actions">You can also select shapes in draw.io, copy them and paste them here.
-        <button type="button" id="example" class="link">Try an example</button></p>
+        Or try an example:
+        <button type="button" class="link" data-example="order.drawio">flowchart</button>,
+        <button type="button" class="link" data-example="sign-in.drawio">sequence diagram</button></p>
       <p id="error" role="alert" hidden></p>
     </section>
 
@@ -71,7 +73,8 @@
       <h2>What it does</h2>
       <p>Shapes, arrows, labels, colors, groups and swimlanes become a Mermaid flowchart. Arrows that only look attached are joined to the shape they point at, and
         loose texts such as "Yes" and "No" become the label of their arrow. Mermaid lays the diagram out by itself, so positions change.
-        Whatever does not fit in a flowchart is listed below the result, so that nothing goes missing unnoticed.</p>
+        Whatever does not fit is listed below the result, so that nothing goes missing unnoticed.</p>
+      <p>UML sequence diagrams become Mermaid sequence diagrams, with their lifelines, messages, activation bars, notes, and frames such as "alt" and "loop".</p>
       <h2>Your file stays with you</h2>
       <p>The conversion runs in your browser. There is no upload, no account and no tracking.</p>
       <h2>On the command line</h2>

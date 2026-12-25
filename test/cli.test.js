@@ -37,6 +37,20 @@ test('several pages', () => {
   assert.match(run(['two.drawio', '-p', 'Third']).stderr, /no shapes with text or arrows/);
 });
 
+test('several diagrams on a page', () => {
+  const line = (id, x, y) => shape(id, id, [x, y, 100, 300], 'shape=umlLifeline;');
+  file('seq.drawio', `<mxfile><diagram name="Calls">${model(line('A', 0, 0), line('B', 200, 0), line('C', 0, 500), line('D', 200, 500))}</diagram><diagram name="Other">${model(shape('a', 'A'))}</diagram></mxfile>`);
+  const second = 'sequenceDiagram\n  participant C\n  participant D\n';
+  assert.match(run(['seq.drawio']).stderr, /several pages[^]*\n {2}1 {2}Calls \(1\)\n {2}1 {2}Calls \(2\)\n {2}2 {2}Other\n$/);
+  for (const page of ['1', 'Calls']) assert.match(run(['seq.drawio', '-p', page]).stderr, /Page "Calls" has several diagrams[^]*\n {2}1 {2}Calls \(1\)\n {2}1 {2}Calls \(2\)\n$/);
+  assert.equal(run(['seq.drawio', '-p', 'Calls (2)']).stdout, second);
+  assert.equal(run(['seq.drawio', '-p', '2']).stdout, one);
+  assert.equal(run(['seq.drawio', '-p', '1', '-m']).stdout.match(/^## .*$/gm).join(), '## Calls (1),## Calls (2)');
+  file('seq.md', '<!-- drawio: seq.drawio#Calls (2) -->\n');
+  assert.equal(run(['--update', 'seq.md']).status, 0);
+  assert.equal(readFileSync(join(folder, 'seq.md'), 'utf8'), `<!-- drawio: seq.drawio#Calls (2) -->\n\`\`\`mermaid\n${second}\`\`\`\n`);
+});
+
 test('mistakes give a message and a failure', () => {
   for (const [args, message] of [[[], /Which file/], [['missing.drawio'], /ENOENT/], [['one.drawio', '--nope'], /--nope/], [['one.drawio', '-d', 'up'], /Unknown direction "up"/], [['one.drawio', '--check'], /--update/]]) {
     const { status, stderr } = run(args);

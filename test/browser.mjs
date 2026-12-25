@@ -47,7 +47,7 @@ const step = async (name, run) => {
 await page.goto(origin);
 
 await step('the example is converted and drawn', async () => {
-  await page.click('#example');
+  await page.click('[data-example="order.drawio"]');
   await drawn(8);
   assert.equal(await code(), readFileSync(new URL('examples/order.mmd', root), 'utf8'));
   assert.match(await page.innerText('#notes'), /Left out[\s\S]*1 text belongs to no shape[\s\S]*Changed/);
@@ -110,8 +110,38 @@ await step('edits in the text are drawn', async () => {
 await step('other files give a message', async () => {
   await upload('note.txt', 'hello');
   assert.match(await page.innerText('#error'), /not a draw\.io diagram/);
-  await upload('seq.drawio', model(shape('a', 'a', [0, 0], 'shape=umlLifeline;'), shape('b', 'b', [200, 0], 'shape=umlLifeline;')));
-  assert.match(await page.innerText('#error'), /sequence diagram/);
+});
+
+await step('sequence diagrams', async () => {
+  await page.click('[data-example="sign-in.drawio"]');
+  await page.waitForFunction(() => document.querySelectorAll('#preview .messageText').length === 8);
+  assert.equal(await code(), readFileSync(new URL('examples/sign-in.mmd', root), 'utf8'));
+  assert.equal(await page.isVisible('#direction'), false);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sequence.png` });
+  await page.click('[data-example="order.drawio"]');
+  await drawn(8);
+  assert.equal(await page.isVisible('#direction'), true);
+});
+
+await step('texts in sequence diagrams are shown as they are', async () => {
+  const texts = ['a; b', '#1', 'x #35; y', '<b>T</b>', 'List<T>', '&amp; &', '100%% sure', '%%{init: {}}%%', 'end', 'note: x', 'wrap: x', ':nowrap: y', 'A->>B: z', '"quoted"', "it's", '`code`', '[else]',
+    '\\server\\x', '{a: 1}', '+1', '-1', '()', 'as', 'loop', 'activate A', 'C:\\x', 'ünï 日本', '- item', '1. one', '**bold**', '$$x$$', '@{ "type": "queue" }', '<script>window.hacked=1</script>', '<img src=x onerror="window.hacked=1">'];
+  const y = (index) => 100 + index * 40;
+  const line = (id, label, x) => shape(id, label, [x, 0, 100, 3000], 'shape=umlLifeline;');
+  const shown = async (selector) => (await page.locator(`#preview ${selector}`).allTextContents()).map((text) => text.replace(/[\u200b\ufeff]/g, '').trim());
+  const parts = {
+    '.messageText': (text, i) => arrow(`m${i}`, [50, y(i)], [350, y(i)], text, ''),
+    '.noteText': (text, i) => shape(`m${i}`, text, [420, y(i), 90, 30], 'shape=note;'),
+  };
+  for (const [selector, part] of Object.entries(parts)) {
+    await upload('texts.drawio', model(line('a', 'A', 0), line('b', 'B', 300), ...texts.map(part)));
+    await page.waitForFunction(([css, count]) => document.querySelectorAll(`#preview ${css}`).length === count, [selector, texts.length]);
+    assert.deepEqual(await shown(selector), texts);
+  }
+  await upload('names.drawio', model(...texts.map((text, i) => line(`p${i}`, text, i * 200))));
+  await page.waitForFunction((count) => document.querySelectorAll('#preview text.actor').length === count * 2, texts.length);
+  assert.deepEqual([...new Set(await shown('text.actor'))].sort(), [...texts].sort());
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
 });
 
 await step('labels cannot run code', async () => {
@@ -147,7 +177,7 @@ await step('labels are shown as they are', async () => {
 
 await step('fits on a phone', async () => {
   await page.setViewportSize({ width: 360, height: 700 });
-  await page.click('#example');
+  await page.click('[data-example="order.drawio"]');
   await drawn(8);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/phone.png` });

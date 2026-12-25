@@ -151,9 +151,7 @@ test('colors keep the text readable', () => {
   assert.match(code, /classDef c1 fill:#1b1b1b,stroke:#ff0000,color:#fff\n {2}class a c1\n {2}classDef c2 fill:#dae8fc,color:#000\n {2}class b c2/);
 });
 
-test('sequence diagrams and pages without content are not converted', () => {
-  const lifeline = (id, x) => shape(id, id, [x, 0, 100, 300], 'shape=umlLifeline;');
-  assert.deepEqual(convert(model(lifeline('a', 0), lifeline('b', 200))).map(({ code, unsupported }) => [code, unsupported]), [['', 'sequence']]);
+test('pages without content', () => {
   assert.equal(convert(model())[0].code, '');
   assert.equal(convert('<mxfile><diagram name="x"/></mxfile>')[0].code, '');
 });

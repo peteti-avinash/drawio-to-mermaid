@@ -2,6 +2,7 @@ import { convert, describeNotes } from '../src/index.js';
 import { fence } from '../src/markdown.js';
 
 const MERMAID = new URL('../vendor/mermaid-13.0.0.min.js', import.meta.url).href;
+const EMPTY = 'There are no shapes with text or arrows to convert.';
 const get = (id) => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)');
 
@@ -19,7 +20,7 @@ function open(content, name) {
     return;
   }
   if (!converted.some((page) => page.code)) {
-    showError(whyEmpty(converted));
+    showError(EMPTY);
     return;
   }
   source = content;
@@ -38,12 +39,6 @@ function open(content, name) {
 
 const options = () => ({ direction: get('direction').value || undefined, colors: get('colors').checked });
 
-function whyEmpty(converted) {
-  return converted.some((page) => page.unsupported === 'sequence')
-    ? 'This is a sequence diagram. Only flowcharts can be converted so far.'
-    : 'There are no shapes with text or arrows to convert.';
-}
-
 function showError(message) {
   get('error').textContent = message;
   get('error').hidden = false;
@@ -53,10 +48,11 @@ function show() {
   const page = pages[get('page').value];
   get('code').value = page.code;
   for (const id of ['copy', 'copy-markdown', 'download']) get(id).disabled = !page.code;
+  for (const id of ['direction', 'colors']) get(id).parentElement.hidden = page.type === 'sequence';
   get('status').textContent = '';
   showNotes(page);
   if (page.code) draw();
-  else message(whyEmpty([page]));
+  else message(EMPTY);
 }
 
 function showNotes(page) {
@@ -129,15 +125,18 @@ get('file').addEventListener('change', (event) => {
   openFile(event.target.files[0]);
   event.target.value = '';
 });
-get('example').addEventListener('click', async () => {
-  try {
-    const response = await fetch(new URL('../examples/order.drawio', import.meta.url));
-    if (!response.ok) throw new Error();
-    open(await response.text(), 'order.drawio');
-  } catch {
-    showError('The example could not be loaded.');
-  }
-});
+for (const button of document.querySelectorAll('[data-example]')) {
+  button.addEventListener('click', async () => {
+    const name = button.dataset.example;
+    try {
+      const response = await fetch(new URL(`../examples/${name}`, import.meta.url));
+      if (!response.ok) throw new Error();
+      open(await response.text(), name);
+    } catch {
+      showError('The example could not be loaded.');
+    }
+  });
+}
 
 addEventListener('dragover', (event) => {
   event.preventDefault();
