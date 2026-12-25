@@ -1,5 +1,6 @@
-import { edgeTexts } from './cells.js';
+import { placedTexts } from './cells.js';
 import { area, center, contains, distanceToBorder, distanceToBox, distanceToPath, gaps } from './geometry.js';
+import { labelText } from './label.js';
 import { iconName, mermaidEnd, mermaidShape, webLink } from './shapes.js';
 
 /** An arrow drawn this close to a shape, without being attached to it, is meant to touch it. */
@@ -9,6 +10,8 @@ const NEAR = 14;
 const LONGEST_ARROW_TEXT = 60;
 /** Loose text is most often a "Yes" or "No", so an arrow out of a decision may be a little further away. */
 const DECISION_BONUS = 8;
+/** A "1" or "0..*" this close to the end of an arrow says how many there are at that end. */
+const NEAR_END = 30;
 
 /**
  * @typedef {object} Item a shape of the drawing
@@ -19,16 +22,24 @@ const DECISION_BONUS = 8;
  * @property {Item[]} children only what ends up in the diagram
  * @property {boolean} isText
  * @property {Item | undefined} mergedInto
+ * @property {Row[]} [rows] for a table or a class: what is below its title
+ * @property {string} [heading] for a table or a class: its title
  *
- * @typedef {{from: Item, to: Item, labels: string[], startEnd: string, endEnd: string, dashed: boolean, width: number, order: number}} Link
+ * @typedef {{cells: string[], y?: number, isDivider?: boolean, underlined?: boolean, italic?: boolean}} Row
+ * @typedef {{name: string, filled: boolean}} Head the end of an arrow as it is in the drawing
+ * @typedef {{text: string, at: number}} PlacedText from the start of the arrow (-1) to its end (1)
+ * @typedef {{from: Item, to: Item, labels: string[], startEnd: string, endEnd: string, dashed: boolean, width: number, order: number,
+ *   startHead: Head, endHead: Head, texts: PlacedText[], counts: PlacedText[]}} Link counts are loose texts near an end
  */
 
-const rowLike = (cell) => cell.shape === 'text' || cell.shape === 'line' || cell.shape === 'partialRectangle' || cell.shape === 'tableRow'
+const rowLike = (cell) => cell.shape === 'text' || cell.style.part === '1' || cell.shape === 'line' || cell.shape === 'partialRectangle' || cell.shape === 'tableRow'
   || (cell.style.strokeColor === 'none' && (cell.style.fillColor ?? 'none') === 'none');
-const isTextCell = (cell) => cell.shape === 'text' || (cell.shape === 'line' && cell.label !== '')
+const isTextCell = (cell) => /^(?:text|edgeLabel)$/.test(cell.shape) || (cell.shape === 'line' && cell.label !== '')
   || (cell.shape === '' && cell.style.strokeColor === 'none' && (cell.style.fillColor ?? 'none') === 'none' && !cell.style.image);
 const isGroupCell = (cell) => cell.shape === 'group'
   || (cell.shape === '' && cell.style.container === '1' && cell.style.strokeColor === 'none' && (cell.style.fillColor ?? 'none') === 'none');
+/** How many: 1, *, n, 0..1, (1,n) */
+export const COUNT = /^[([{]?\s*(?:\d+|[*nm])\s*(?:(?:\.{1,3}|…|,|:|-|–)\s*(?:\d+|[*nm∞])\s*)?[)\]}]?$/i;
 const oneLine = (text) => text.replace(/\n/g, ' ');
 
 /**
@@ -67,6 +78,7 @@ export function readDiagram(cells, note) {
   joinTables(all, note);
   const edges = attachEdges(edgeCells, edgeLabels, items, all, note);
   joinGroups(all, edges);
+  takeRowsOnTop(all, edges);
   nestByPosition(all);
   const looseTexts = placeTexts(all, edges, note);
   const links = toLinks(edges, note);
@@ -103,6 +115,7 @@ function merge(item, into) {
 
 /** Tables and UML classes are many small cells in draw.io. They become one box with a line for each row. */
 function joinTables(all, note) {
+  for (const item of all) readRuledCell(item);
   const inside = new Map(all.map((item) => [item, []]));
   for (const item of all) for (const ancestor of ancestors(item)) inside.get(ancestor).push(item);
   for (const item of all) {
@@ -112,6 +125,8 @@ function joinTables(all, note) {
     const isList = style.childLayout === 'stackLayout' && parts.some(({ cell }) => rowLike(cell)) && parts.every((part) => !inside.get(part).length);
     const isTable = (shape === 'table' || /^(stack|table)Layout$/.test(style.childLayout)) && parts.length > 0 && parts.every(({ cell }) => rowLike(cell));
     if (!isList && !isTable) continue;
+    item.heading = item.cell.label;
+    item.rows = readRows(parts.filter((part) => !inside.get(part).length));
     const rows = new Map();
     for (const part of parts) {
       merge(part, item);
@@ -126,6 +141,37 @@ function joinTables(all, note) {
     item.isText = false;
     note('tables', item.cell.label || lines[0]);
   }
+}
+
+/** The rows of a table or class from top to bottom, each with its cells from left to right. */
+function readRows(parts) {
+  const rows = new Map();
+  for (const part of parts) {
+    const y = Math.round(center(part.box).y);
+    rows.set(y, [...(rows.get(y) ?? []), part]);
+  }
+  return [...rows].sort(([a], [b]) => a - b).flatMap(([y, row]) => {
+    if (row.every((part) => part.cell.shape === 'line' && !part.label)) return [{ cells: [], y, isDivider: true }];
+    const cells = row.sort((a, b) => a.box.x - b.box.x);
+    const font = cells.reduce((style, { cell }) => style | (parseInt(cell.style.fontStyle, 10) || 0), 0);
+    return splitLines(cells.map((part) => part.label)).map((line) => ({ cells: line, y, underlined: Boolean(font & 4), italic: Boolean(font & 2) }));
+  });
+}
+
+/** One cell often holds several rows. A key next to them belongs to the first, unless each row has one. */
+function splitLines(cells) {
+  const columns = cells.map((text) => text.split('\n'));
+  const count = Math.max(...columns.map((lines) => lines.length));
+  return Array.from({ length: count }, (_, i) => columns.map((lines) => lines[i] ?? '')).filter((line) => line.some(Boolean));
+}
+
+/** A class can also be a single cell, with ruled lines between its title, fields and methods. */
+function readRuledCell(item) {
+  const { raw, style } = item.cell;
+  if (style.html !== '1' || !item.label || !/<hr\b/i.test(raw)) return;
+  const [heading, ...sections] = raw.split(/<hr\b[^>]*>/i).map((part) => labelText(part, true));
+  item.heading = heading;
+  item.rows = sections.flatMap((text, i) => [...(i ? [{ cells: [], isDivider: true }] : []), ...text.split('\n').filter(Boolean).map((line) => ({ cells: [line] }))]);
 }
 
 function attachEdges(edgeCells, edgeLabels, items, all, note) {
@@ -158,7 +204,8 @@ function attachEdges(edgeCells, edgeLabels, items, all, note) {
 
   const edges = [];
   for (const cell of edgeCells) {
-    const labels = edgeTexts(cell, edgeLabels.get(cell));
+    const texts = placedTexts(cell, edgeLabels.get(cell));
+    const labels = texts.map(({ text }) => text);
     const label = labels.join(' ');
     let from = resolve(byId.get(cell.source));
     let to = resolve(byId.get(cell.target));
@@ -178,12 +225,15 @@ function attachEdges(edgeCells, edgeLabels, items, all, note) {
     edges.push({
       cell, from, to, labels, startEnd: start.end, endEnd: end.end,
       dashed: cell.style.dashed === '1', width: parseFloat(cell.style.strokeWidth) || 1, order: cell.order,
+      startHead: readHead(cell.style, 'start', 'none'), endHead: readHead(cell.style, 'end', 'classic'), texts, counts: [],
     });
     from.links++;
     to.links++;
   }
   return edges;
 }
+
+const readHead = (style, end, standard) => ({ name: style[`${end}Arrow`] || standard, filled: style[`${end}Fill`] !== '0' });
 
 function compare(a, b) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
@@ -230,10 +280,33 @@ function moveLinks(from, to) {
 
 const joinTexts = (items) => [...items].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x).map((item) => item.label).join('\n');
 
+/** Some people add rows to a table by putting shapes on top of it. */
+function takeRowsOnTop(all, edges) {
+  const open = all.filter((item) => !item.mergedInto && !item.isGroup);
+  for (const table of open.filter((item) => item.rows?.length && item.cell.shape !== '')) {
+    const onTop = open.filter((item) => item.label && !COUNT.test(item.label) && !item.rows && !item.mergedInto && item.cell.order > table.cell.order
+      && item.box.height < table.box.height / 2 && contains(table.box, item.box));
+    if (!onTop.length) continue;
+    const isBackground = edges.some(({ from, to }) => from !== to && [from, to].every((end) => onTop.includes(resolve(end))));
+    if (isBackground) {
+      table.rows = undefined;
+      continue;
+    }
+    for (const part of onTop) {
+      table.links += part.links;
+      merge(part, table);
+    }
+    const added = readRows(onTop);
+    table.rows = [...table.rows, ...added].sort((a, b) => a.y - b.y);
+    table.label = [table.label, ...added.map(({ cells }) => cells.join(' '))].join('\n');
+  }
+}
+
 /** Many people draw a big box behind other shapes instead of using a container. */
 function nestByPosition(all) {
   const open = all.filter((item) => !item.mergedInto && !item.isGroup);
-  const outers = open.filter((item) => !item.isText && item.cell.shape !== 'line' && area(item.box) > 0);
+  // a table is no box around what lies on top of it
+  const outers = open.filter((item) => !item.isText && !item.rows && item.cell.shape !== 'line' && area(item.box) > 0);
   for (const item of all) {
     // an invisible group does not count as a box around something
     let { parent } = item;
@@ -276,6 +349,7 @@ function placeTexts(all, edges, note) {
   }
   for (const [shape, parts] of inShape) {
     shape.label = [shape.label, joinTexts(parts)].filter(Boolean).join('\n');
+    shape.rows?.push(...joinTexts(parts).split('\n').map((line) => ({ cells: [line] })));
     for (const part of parts) merge(part, shape);
   }
 
@@ -296,15 +370,17 @@ function placeTexts(all, edges, note) {
       merge(text, nextTo.item);
     } else if (along && along.distance <= NEAR) {
       along.item.edge.labels = [text.label];
+      along.item.edge.texts = [{ text: text.label, at: positionOn(along.item.points, center(text.box)) }];
       text.isArrowText = true;
       note('arrowTexts', text.label);
     }
   }
 
+  placeCounts(waiting.filter((text) => !text.mergedInto && !text.isArrowText && COUNT.test(text.label)), edges);
   // what is left inside a box without a title, at its top or bottom, is the title
   for (const text of waiting) {
     const outer = text.parent;
-    if (text.mergedInto || text.isArrowText || !outer || outer.label) continue;
+    if (text.mergedInto || text.isArrowText || text.isCount || !outer || outer.label) continue;
     const { y } = center(text.box);
     const share = (y - outer.box.y) / (outer.box.height || 1);
     if (share > 0.25 && share < 0.85) continue;
@@ -312,6 +388,36 @@ function placeTexts(all, edges, note) {
     merge(text, outer);
   }
   return waiting.filter((text) => !text.mergedInto && !text.isArrowText);
+}
+
+/** Only class and entity diagrams can show these, so the texts also stay loose. */
+function placeCounts(texts, edges) {
+  const ends = edges.flatMap((edge) => {
+    const points = pathOf(edge);
+    return [{ edge, point: points[0], at: -1 }, { edge, point: points[points.length - 1], at: 1 }];
+  });
+  for (const text of texts) {
+    const free = ends.filter(({ edge, at }) => ![...edge.texts, ...edge.counts].some((other) => other.at * at > 0.5));
+    const end = nearest(free, ({ point }) => distanceToBox(point, text.box));
+    if (!end || end.distance > NEAR_END) continue;
+    end.item.edge.counts.push({ text: text.label, at: end.item.at });
+    text.isCount = true;
+  }
+}
+
+/** Where on a path the nearest place to a point is, from -1 to 1. */
+function positionOn(points, point) {
+  let length = 0;
+  let best;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    const step = Math.hypot(b.x - a.x, b.y - a.y);
+    const share = step ? Math.min(1, Math.max(0, ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) / step ** 2)) : 0;
+    const distance = Math.hypot(a.x + (b.x - a.x) * share - point.x, a.y + (b.y - a.y) * share - point.y);
+    if (!best || distance < best.distance) best = { distance, at: length + step * share };
+    length += step;
+  }
+  return length ? (best.at / length) * 2 - 1 : 0;
 }
 
 /** The first text above everything else is the title of the drawing, unless there are several side by side. */
@@ -412,8 +518,8 @@ function joinWaypoints(links) {
     if (first.from === dot) first = turn(first);
     if (second.to === dot) second = turn(second);
     const joined = {
-      ...first, to: second.to, endEnd: second.endEnd, dashed: first.dashed && second.dashed,
-      labels: [...first.labels, ...second.labels],
+      ...first, to: second.to, endEnd: second.endEnd, endHead: second.endHead, dashed: first.dashed && second.dashed,
+      labels: [...first.labels, ...second.labels], ...joinPlaced(first, second),
     };
     dot.isBend = true;
     dot.links = 0;
@@ -422,8 +528,19 @@ function joinWaypoints(links) {
   return result.sort((a, b) => a.order - b.order);
 }
 
+/** Two halves of a line: a text at the bend is in the middle of the whole line. */
+function joinPlaced(first, second) {
+  const half = (texts, shift) => texts.map(({ text, at }) => ({ text, at: (at + shift) / 2 }));
+  const joined = (key) => [...half(first[key], -1), ...half(second[key], 1)];
+  return { texts: joined('texts'), counts: joined('counts') };
+}
+
 export function turn(link) {
-  return { ...link, from: link.to, to: link.from, startEnd: link.endEnd, endEnd: link.startEnd, labels: [...link.labels].reverse() };
+  const mirror = (texts) => texts.map(({ text, at }) => ({ text, at: -at })).reverse();
+  return {
+    ...link, from: link.to, to: link.from, startEnd: link.endEnd, endEnd: link.startEnd, startHead: link.endHead, endHead: link.startHead,
+    labels: [...link.labels].reverse(), texts: mirror(link.texts), counts: mirror(link.counts),
+  };
 }
 
 /** Keeps what has a text, an arrow or something in it, and builds the tree of boxes. */

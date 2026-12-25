@@ -1,0 +1,31 @@
+classDiagram
+  class Library {
+    +name: String
+    +search(text: String) List~Item~
+  }
+  class Item {
+    <<abstract>>
+    #title: String
+    #copies: int
+    +isAvailable() boolean
+    +lend(member: Member) Loan
+  }
+  class Member {
+    +name: String
+    -loans: List~Loan~
+    +canBorrow() boolean
+  }
+  class Film {
+    -minutes: int
+    +rating() int
+  }
+  class Book {
+    -isbn: String
+    -authors: List~String~
+    +find(isbn: String) Book$
+  }
+  Library "1" *-- "0..*" Item
+  Item <|-- Film
+  Item <|-- Book
+  Member ..> Item : borrows
+  note for Member "A member can have five items at a time."

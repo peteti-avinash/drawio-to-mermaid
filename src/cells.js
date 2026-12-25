@@ -126,10 +126,13 @@ function place(cell, visiting) {
   return cell;
 }
 
-/** The texts on an arrow, from its start (-1) to its end (1). Some are cells of their own. */
-export function edgeTexts(cell, children = []) {
-  return [cell, ...children].filter((part) => part.label).sort((a, b) => a.geometry.x - b.geometry.x).map((part) => part.label);
+/** The texts on an arrow, from its start (at -1) to its end (at 1). Some are cells of their own. */
+export function placedTexts(cell, children = []) {
+  return [cell, ...children].filter((part) => part.label).sort((a, b) => a.geometry.x - b.geometry.x)
+    .map((part) => ({ text: part.label, at: part.geometry.x }));
 }
+
+export const edgeTexts = (cell, children) => placedTexts(cell, children).map(({ text }) => text);
 
 function fillPlaceholders(cell) {
   if (cell.data?.placeholders !== '1') return cell.raw;

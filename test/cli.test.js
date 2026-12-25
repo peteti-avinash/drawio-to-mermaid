@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { updateMarkdown } from '../src/markdown.js';
-import { model, shape } from './helpers.js';
+import { box, model, shape } from './helpers.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'drawio-to-mermaid-'));
 after(() => rmSync(folder, { recursive: true }));
@@ -25,6 +25,12 @@ test('converts a file, standard input, and writes to a file', () => {
   assert.equal(run(['-'], model(shape('a', 'A'))).stdout, one);
   assert.equal(run(['one.drawio', '-o', 'out.mmd', '-d', 'lr']).status, 0);
   assert.equal(readFileSync(join(folder, 'out.mmd'), 'utf8'), one.replace('TD', 'LR'));
+});
+
+test('classes, or a flowchart if asked to', () => {
+  const classes = model(box('a', 'A', ['+ x: int', null]), box('b', 'B', ['+ y: int', null], [0, 200]));
+  assert.match(run(['-'], classes).stdout, /^classDiagram\n/);
+  assert.match(run(['-', '--flowchart'], classes).stdout, /^flowchart /);
 });
 
 test('several pages', () => {

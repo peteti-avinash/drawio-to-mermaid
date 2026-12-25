@@ -1,0 +1,26 @@
+erDiagram
+  Customer {
+    int customer_id PK "NOT NULL"
+    varchar(80) name "NOT NULL"
+    varchar(120) email UK
+    date birth_date
+  }
+  Order {
+    int order_id PK "NOT NULL"
+    int customer_id FK "NOT NULL"
+    timestamp ordered_at
+    enum status "('open', 'paid', 'sent')"
+  }
+  Product {
+    int product_id PK "NOT NULL"
+    varchar(80) name "NOT NULL"
+    decimal price "(10,2)"
+  }
+  Order_line["Order line"] {
+    int order_id PK, FK "NOT NULL"
+    int product_id PK, FK "NOT NULL"
+    int quantity "NOT NULL"
+  }
+  Customer ||--o{ Order : "places"
+  Order ||--|{ Order_line : "has"
+  Product ||--o{ Order_line : ""

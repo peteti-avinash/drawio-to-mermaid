@@ -21,8 +21,7 @@ export const DIRECTIONS = ['TD', 'LR', 'BT', 'RL'];
 export function writeMermaid({ items, links, title }, { direction, colors = true, math = false } = {}) {
   const main = direction ?? flowDirection(links) ?? spreadDirection(items);
   const ids = nameItems(sortItems(items, main), main);
-  const lines = title ? ['---', `title: ${JSON.stringify(title)}`, '---'] : [];
-  lines.push(`flowchart ${main}`);
+  const lines = [...titleLines(title), `flowchart ${main}`];
   const styles = new Map();
 
   const write = (item, indent) => {
@@ -62,6 +61,8 @@ export function writeMermaid({ items, links, title }, { direction, colors = true
   return `${lines.join('\n')}\n`;
 }
 
+export const titleLines = (title) => (title ? ['---', `title: ${JSON.stringify(title)}`, '---'] : []);
+
 const isSymmetric = (link) => link.startEnd === link.endEnd;
 
 /**
@@ -69,7 +70,7 @@ const isSymmetric = (link) => link.startEnd === link.endEnd;
  * the other way round. The first shape of a link is also placed first, so a
  * plain line starts at the shape that comes first in the drawing.
  */
-function straighten(link, direction = 'TD') {
+export function straighten(link, direction = 'TD') {
   const { from, to, startEnd, endEnd } = link;
   if (isSymmetric(link)) {
     const sideways = direction === 'LR' || direction === 'RL';
@@ -108,7 +109,7 @@ function isWithin(item, outer) {
 }
 
 /** Which way most arrows go. */
-function flowDirection(links) {
+export function flowDirection(links) {
   const votes = { TD: 0, BT: 0, LR: 0, RL: 0 };
   for (const link of links) {
     if (link.from === link.to) continue;
@@ -130,14 +131,14 @@ function flowDirection(links) {
 }
 
 /** Without arrows, Mermaid puts shapes side by side in TD and below each other in LR. */
-function spreadDirection(items) {
+export function spreadDirection(items) {
   const xs = items.map((item) => center(item.box).x);
   const ys = items.map((item) => center(item.box).y);
   const spread = (values) => values.reduce((max, value) => Math.max(max, value), -Infinity) - values.reduce((min, value) => Math.min(min, value), Infinity);
   return spread(ys) > spread(xs) ? 'LR' : 'TD';
 }
 
-function sortItems(items, direction) {
+export function sortItems(items, direction) {
   const sideways = direction === 'LR' || direction === 'RL';
   const sign = direction === 'BT' || direction === 'RL' ? -1 : 1;
   const key = (item) => {
@@ -173,7 +174,7 @@ function nameItems(items, direction) {
   return ids;
 }
 
-const NO_WIDTH = '#8203;';
+export const NO_WIDTH = '#8203;';
 /** Also has no width, but Markdown takes it for a space. */
 const NO_WIDTH_SPACE = '#65279;';
 
@@ -196,17 +197,38 @@ export function quote(text, math = false) {
 
 const entities = (text) => text.replace(/./g, (char) => `#${char.charCodeAt(0)};${NO_WIDTH_SPACE}`);
 
+/** Keeps formulas, icons, web addresses and links from being more than text. */
+const withoutLinks = (text) => text
+  .replace(/\$(?=\$)/g, `$${NO_WIDTH}`)
+  .replace(/\b(fa[a-z]?):(?=fa-)/g, `$1:${NO_WIDTH}`)
+  .replace(/\b(https?|ftp):(?=\/\/)/gi, `$1:${NO_WIDTH}`)
+  .replace(/\bwww(?=\.)/gi, `$&${NO_WIDTH}`)
+  .replace(/[\w.+-](?=@[\w-]+\.)/g, `$&${NO_WIDTH}`)
+  .replace(/\](?=[([])/g, `]${NO_WIDTH}`);
+
+/**
+ * The same for class and entity diagrams, where Mermaid reads the Markdown
+ * before it decodes entities, so that these are enough.
+ */
+export function plain(line) {
+  const entity = (match) => match.replace(/./gu, (char) => `#${char.codePointAt(0)};`);
+  const text = line
+    .replace(/#(?=\w+;)/g, '#35;')
+    .replace(/&/g, '#amp;').replace(/</g, '#lt;').replace(/>/g, '#gt;').replace(/"/g, '#quot;')
+    .replace(/[{}\\`]|%(?=[%{])|(?<=%)%/g, entity)
+    .replace(/\*+(?=\S)|(?<=\S)\*+|~+(?=\S)|(?<=\S)~+/g, /[*~][^]*[*~]/.test(line) ? entity : '$&')
+    .replace(/(?<![\p{L}\p{N}_])_+(?=[^\s_])|(?<!_)__+(?![\p{L}\p{N}_])/gu, /_[^]*_/.test(line) ? entity : '$&');
+  return withoutLinks(text)
+    .replace(/\b(direction)\s+(?=(?:TB|TD|BT|LR|RL)\b)/g, '$1#32;') // changes the diagram, wherever it is
+    .replace(/^(?:\d{1,9}[.)]|[-+*]|#{1,6})(?=\s|$)/, `$&${NO_WIDTH}`);
+}
+
 function escape(line, atStart, pairs) {
   let text = line
     .replace(/[&<>"#]/g, (char) => ({ '&': '#amp;', '<': '#lt;', '>': '#gt;', '"': '#quot;', '#': '#35;' })[char])
     .replace(/`/g, 'ˋ') // Markdown has no other way to say that this is not code
-    .replace(/%(?=[%{])/g, '#37;')
-    .replace(/\$(?=\$)/g, `$${NO_WIDTH}`)
-    .replace(/\b(fa[a-z]?):(?=fa-)/g, `$1:${NO_WIDTH}`)
-    .replace(/\b(https?|ftp):(?=\/\/)/gi, `$1:${NO_WIDTH}`)
-    .replace(/\bwww(?=\.)/gi, `$&${NO_WIDTH}`)
-    .replace(/[\w.+-](?=@[\w-]+\.)/g, `$&${NO_WIDTH}`)
-    .replace(/\](?=[([])/g, `]${NO_WIDTH}`)
+    .replace(/%(?=[%{])/g, '#37;');
+  text = withoutLinks(text)
     // these need both: the entity where Mermaid decodes after Markdown, no width where it decodes before
     .replace(/\\(?=[n!-/:-@[-`{-~]|$)/g, `#92;${NO_WIDTH}`)
     .replace(/\*+(?=\S)|(?<=\S)\*+|~+(?=\S)|(?<=\S)~+/g, pairs ? entities : '$&')

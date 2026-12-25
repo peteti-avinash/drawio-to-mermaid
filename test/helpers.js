@@ -18,6 +18,25 @@ export function model(...cells) {
   return `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel>`;
 }
 
+/** A table or a class: a title and rows below it. null is a dividing line, and a row of a table is a list of cells. */
+export function box(id, title, rows, [x, y] = [0, 0], style = '') {
+  const isTable = rows.some(Array.isArray);
+  const layout = isTable ? 'shape=table;childLayout=tableLayout;' : 'swimlane;childLayout=stackLayout;';
+  let top = 26;
+  const parts = rows.map((row, i) => {
+    const [name, y] = [`${id}-${i}`, top];
+    top += row === null ? 8 : 26;
+    if (row === null) return shape(name, '', [0, y, 200, 8], 'line;', id);
+    if (!Array.isArray(row)) return shape(name, row, [0, y, 200, 26], 'text;', id);
+    const cells = row.map((text, column) => shape(`${name}-${column}`, text, [column * 50, 0, 50, 26], 'shape=partialRectangle;', name));
+    return shape(name, '', [0, y, 200, 26], 'shape=tableRow;', id) + cells.join('');
+  });
+  return shape(id, title, [x, y, 200, top], `${layout}startSize=26;${style}`) + parts.join('');
+}
+
+/** A text of its own on an arrow, from its start (-1) to its end (1). */
+export const onArrow = (id, text, at) => shape(`${id}${at}`, text, [at, 0, 0, 0], 'edgeLabel;', id).replace('<mxGeometry', '<mxGeometry relative="1"');
+
 /** Converts the cells, without colors, and gives the lines after "flowchart" or "sequenceDiagram". */
 export function lines(...cells) {
   return convert(model(...cells), { colors: false })[0].code.trim().split('\n').slice(1).map((line) => line.trim());

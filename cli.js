@@ -5,7 +5,8 @@ import { parseArgs } from 'node:util';
 import { convert, describeNotes, DIRECTIONS } from './src/index.js';
 import { toMarkdown, updateMarkdown } from './src/markdown.js';
 
-const HELP = `Converts draw.io diagrams to Mermaid flowcharts and sequence diagrams.
+const HELP = `Converts draw.io diagrams to Mermaid flowcharts, and class, entity
+relationship and sequence diagrams.
 
 Usage
   drawio-to-mermaid <file> [options]
@@ -18,7 +19,9 @@ Options
   -o, --output <file>     write to this file instead of the screen
   -p, --page <page>       the number or the name of the page to convert
   -d, --direction <dir>   ${DIRECTIONS.join(', ')}; found from the drawing if left out
-      --no-colors         leave the colors out (sequence diagrams have none)
+                          (flowcharts and class diagrams)
+      --no-colors         leave the colors out (only flowcharts have them)
+      --flowchart         draw tables and classes as boxes in a flowchart
   -m, --markdown          write Markdown, with a code block for each diagram
   -q, --quiet             do not list what was left out or changed
   -u, --update            fill in the diagrams of Markdown files, below lines like
@@ -39,6 +42,7 @@ function main() {
       page: { type: 'string', short: 'p' },
       direction: { type: 'string', short: 'd' },
       'no-colors': { type: 'boolean' },
+      flowchart: { type: 'boolean' },
       markdown: { type: 'boolean', short: 'm' },
       quiet: { type: 'boolean', short: 'q' },
       update: { type: 'boolean', short: 'u' },
@@ -51,7 +55,7 @@ function main() {
   if (values.version) {
     return void console.log(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version);
   }
-  const options = { direction: values.direction?.toUpperCase(), colors: !values['no-colors'] };
+  const options = { direction: values.direction?.toUpperCase(), colors: !values['no-colors'], flowchart: values.flowchart };
   if (options.direction === 'TB') options.direction = 'TD';
   if (options.direction && !DIRECTIONS.includes(options.direction)) throw new Error(`Unknown direction "${values.direction}". Use ${DIRECTIONS.join(', ')}.`);
   if (!positionals.length) throw new Error('Which file? Try drawio-to-mermaid --help.');

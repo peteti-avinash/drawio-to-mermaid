@@ -1,6 +1,6 @@
 # draw.io to Mermaid
 
-Converts [draw.io](https://www.drawio.com) (diagrams.net) diagrams to [Mermaid](https://mermaid.js.org) flowcharts and sequence diagrams, so that they show up in GitHub, GitLab, Notion or Obsidian, and changes to them can be read in a diff.
+Converts [draw.io](https://www.drawio.com) (diagrams.net) diagrams to [Mermaid](https://mermaid.js.org) flowcharts, class, entity relationship (ER) and sequence diagrams, so that they show up in GitHub, GitLab, Notion or Obsidian, and changes to them can be read in a diff.
 
 **[Open the converter](https://peteti-avinash.github.io/drawio-to-mermaid/)**: drop a file, copy the Mermaid text. It runs in your browser, and the file never leaves your computer.
 
@@ -49,6 +49,75 @@ flowchart TD
   class ship_parcel c5
 ```
 
+Tables with crow's feet, from [examples/shop.drawio](examples/shop.drawio):
+
+<!-- drawio: examples/shop.drawio -->
+```mermaid
+erDiagram
+  Customer {
+    int customer_id PK "NOT NULL"
+    varchar(80) name "NOT NULL"
+    varchar(120) email UK
+    date birth_date
+  }
+  Order {
+    int order_id PK "NOT NULL"
+    int customer_id FK "NOT NULL"
+    timestamp ordered_at
+    enum status "('open', 'paid', 'sent')"
+  }
+  Product {
+    int product_id PK "NOT NULL"
+    varchar(80) name "NOT NULL"
+    decimal price "(10,2)"
+  }
+  Order_line["Order line"] {
+    int order_id PK, FK "NOT NULL"
+    int product_id PK, FK "NOT NULL"
+    int quantity "NOT NULL"
+  }
+  Customer ||--o{ Order : "places"
+  Order ||--|{ Order_line : "has"
+  Product ||--o{ Order_line : ""
+```
+
+UML classes, from [examples/library.drawio](examples/library.drawio):
+
+<!-- drawio: examples/library.drawio -->
+```mermaid
+classDiagram
+  class Library {
+    +name: String
+    +search(text: String) List~Item~
+  }
+  class Item {
+    <<abstract>>
+    #title: String
+    #copies: int
+    +isAvailable() boolean
+    +lend(member: Member) Loan
+  }
+  class Member {
+    +name: String
+    -loans: List~Loan~
+    +canBorrow() boolean
+  }
+  class Film {
+    -minutes: int
+    +rating() int
+  }
+  class Book {
+    -isbn: String
+    -authors: List~String~
+    +find(isbn: String) Book$
+  }
+  Library "1" *-- "0..*" Item
+  Item <|-- Film
+  Item <|-- Book
+  Member ..> Item : borrows
+  note for Member "A member can have five items at a time."
+```
+
 And a sequence diagram, from [examples/sign-in.drawio](examples/sign-in.drawio):
 
 <!-- drawio: examples/sign-in.drawio -->
@@ -79,13 +148,22 @@ sequenceDiagram
 
 - **Any draw.io file**: `.drawio` and `.xml`, compressed or not, with several pages, and `.png`, `.svg` or `.html` exports that have a copy of the diagram in them. You can also select shapes in draw.io, copy them, and paste them into the page.
 - **Shapes, arrows, labels, colors, containers and swimlanes.** Boxes that are only drawn around other shapes count as containers too.
+- **Entity relationship diagrams**, from tables joined by crow's feet: fields with their types and keys, in whichever order they are written (`id int`, `int id`, `id: int`), and how many there can be at each end.
+- **Class diagrams**, with fields and methods, static and abstract members, inheritance, composition, aggregation, numbers and names on the lines, packages and notes.
 - **Sequence diagrams**, with their lifelines, messages, activation bars, notes, and frames such as `alt`, `loop` and `opt`. Several of them on one page become several diagrams.
 - **Drawings that are not perfect.** Arrows that look attached but are not are joined to the shape they point at. Loose texts like "Yes" and "No" become the label of their arrow, and a caption below an icon becomes its name.
 - **It tells you what is missing.** A drawing can hold more than a Mermaid diagram. Everything that was left out or changed is listed by name, instead of going missing unnoticed.
 - **Stable, readable text.** Ids come from the labels (`payment_accepted`, not `node17`), so a small change in the drawing is a small change in the text.
 - **The same result every time**, also for large files, because it is a normal program and not a language model.
 
-Mermaid decides by itself where things go, so positions are not kept. Tables and UML classes become one box with a line for each row, and icons become plain shapes. In sequence diagrams, all participants begin at the top, and colors are left out.
+Mermaid decides by itself where things go, so positions are not kept. Icons become plain shapes. Only flowcharts keep their colors. In sequence diagrams, all participants begin at the top.
+
+Some things to know about tables and classes:
+
+- Mermaid wants a type for each field. If the drawing has none, there is a `_` in its place.
+- A line that does not say how many there are at an end is read as "one", or as "zero or more" if it only shows a crow's foot. These lines are listed.
+- Names of fields with accents or in other alphabets need Mermaid 11.6 or newer. You get a note if there are any, and `--flowchart` works with older versions too.
+- If a drawing mixes tables or classes with other shapes that arrows go to, it becomes a flowchart, where each table is one box with a line for each row. `--flowchart` does that for every drawing.
 
 ## Command line
 
@@ -95,6 +173,7 @@ Needs [Node.js](https://nodejs.org) 18.3 or newer. There is nothing to install:
 npx github:peteti-avinash/drawio-to-mermaid diagram.drawio
 npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --page 2 --output diagram.mmd
 npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --markdown > diagram.md
+npx github:peteti-avinash/drawio-to-mermaid diagram.drawio --flowchart
 ```
 
 `--help` lists all options.
@@ -113,7 +192,7 @@ Then run this after each change in draw.io. It writes the Mermaid text below tha
 npx github:peteti-avinash/drawio-to-mermaid --update README.md
 ```
 
-With `--check` it changes nothing and fails if the text is out of date, which is useful in a CI job. The diagram at the top of this page is made this way.
+With `--check` it changes nothing and fails if the text is out of date, which is useful in a CI job. The diagrams at the top of this page are made this way.
 
 ## In your own program
 
@@ -129,7 +208,7 @@ for (const diagram of convert(fileContent)) {
 
 ## Does it work with my diagram?
 
-Flowcharts were tried on 818 public draw.io files with 1,080 pages:
+Flowcharts were tried on 818 public draw.io files with 1,080 pages, at a time when tables and classes were still drawn as boxes in a flowchart:
 
 - 945 pages became a flowchart. Every label and every arrow of these was either in the result or in the list of what was left out.
 - Mermaid 13 drew all 945, and Mermaid 11.12 drew 944. The other one, with boxes inside boxes inside boxes, runs into a bug that Mermaid has fixed since.
@@ -142,6 +221,13 @@ Sequence diagrams were checked with 232 other public files. These have 315 of th
 - 76 are part of something else, such as the line between the two halves of an `alt` frame. The other 93 are in the list of what was left out.
 - Every text was either in the result or in that list.
 - Mermaid 10.9, 11.4, 11.12 and 13 drew all 315.
+
+Class and ER diagrams were checked with 497 more files that have tables or classes in them. 339 of their 618 pages became a class diagram (192) or an ER diagram (147), and nearly all others a flowchart:
+
+- Mermaid 11.6, 11.12 and 13 drew all 339. Mermaid 10.9 drew 324, because it does not know field names with accents or in other alphabets.
+- Of their 2,856 lines, 2,787 became relations and 8 join a note to a class. The other 61 are in the list of what was left out, most of them because they do not reach a table at both ends.
+- Every text was either in the result or in that list, except for numbers that the crow's feet show already, and keys that were written twice.
+- The triangles, diamonds and crow's feet of 2,327 relations were compared with the drawing, and all are at the end where they belong.
 
 Some mistakes that these files showed were fixed on the way, so expect a little less from yours.
 
@@ -156,7 +242,7 @@ npm test
 npm run test:browser    # needs Chrome
 ```
 
-There is no build step. The converter is in `src`: `read.js` opens the file, `cells.js` reads the shapes, `diagram.js` works out what belongs together, and `mermaid.js` writes the text. For sequence diagrams, `sequence.js` and `mermaid-sequence.js` do that.
+There is no build step. The converter is in `src`: `read.js` opens the file, `cells.js` reads the shapes, `diagram.js` works out what belongs together, and `mermaid.js` writes the text. `kind.js` decides whether it is a class or an ER diagram, `fields.js` reads the rows of tables, and `mermaid-class.js` and `mermaid-er.js` write these. For sequence diagrams, `sequence.js` and `mermaid-sequence.js` do that.
 
 ## License
 

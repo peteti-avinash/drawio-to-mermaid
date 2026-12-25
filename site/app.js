@@ -37,7 +37,7 @@ function open(content, name) {
   show();
 }
 
-const options = () => ({ direction: get('direction').value || undefined, colors: get('colors').checked });
+const options = () => ({ direction: get('direction').value || undefined, colors: get('colors').checked, flowchart: get('flowchart').checked });
 
 function showError(message) {
   get('error').textContent = message;
@@ -48,7 +48,12 @@ function show() {
   const page = pages[get('page').value];
   get('code').value = page.code;
   for (const id of ['copy', 'copy-markdown', 'download']) get(id).disabled = !page.code;
-  for (const id of ['direction', 'colors']) get(id).parentElement.hidden = page.type === 'sequence';
+  const isShown = {
+    direction: page.type === 'flowchart' || page.type === 'class',
+    colors: page.type === 'flowchart',
+    flowchart: page.type === 'class' || page.type === 'er' || get('flowchart').checked,
+  };
+  for (const [id, shown] of Object.entries(isShown)) get(id).parentElement.hidden = !shown;
   get('status').textContent = '';
   showNotes(page);
   if (page.code) draw();
@@ -162,7 +167,7 @@ addEventListener('paste', (event) => {
 
 get('page').addEventListener('change', show);
 get('full').addEventListener('change', () => get('preview').classList.toggle('full', get('full').checked));
-for (const id of ['direction', 'colors']) {
+for (const id of ['direction', 'colors', 'flowchart']) {
   get(id).addEventListener('change', () => {
     pages = convert(source, options());
     show();

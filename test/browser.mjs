@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { chromium } from 'playwright-core';
+import { convert } from '../src/index.js';
 import { quote } from '../src/mermaid.js';
-import { arrow, model, shape } from './helpers.js';
+import { arrow, box, model, onArrow, shape } from './helpers.js';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.drawio': 'application/xml' };
 const root = new URL('../', import.meta.url);
@@ -121,6 +122,66 @@ await step('sequence diagrams', async () => {
   await page.click('[data-example="order.drawio"]');
   await drawn(8);
   assert.equal(await page.isVisible('#direction'), true);
+});
+
+await step('entity and class diagrams, and the same as a flowchart', async () => {
+  const visible = () => Promise.all(['#direction', '#colors', '#flowchart'].map((id) => page.isVisible(id)));
+  await page.click('[data-example="shop.drawio"]');
+  await page.waitForFunction(() => /customer_id/.test(document.querySelector('#preview svg')?.textContent));
+  await drawn(4);
+  assert.equal(await code(), readFileSync(new URL('examples/shop.mmd', root), 'utf8'));
+  assert.deepEqual(await visible(), [false, false, true]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/er.png` });
+  await page.click('[data-example="library.drawio"]');
+  await page.waitForFunction(() => /canBorrow/.test(document.querySelector('#preview svg')?.textContent));
+  assert.equal(await code(), readFileSync(new URL('examples/library.mmd', root), 'utf8'));
+  assert.deepEqual(await visible(), [true, false, true]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/class.png` });
+  await page.check('#flowchart');
+  assert.match(await code(), /^flowchart /);
+  await drawn(6);
+  assert.deepEqual(await visible(), [true, true, true]);
+  await page.uncheck('#flowchart');
+  assert.match(await code(), /^classDiagram/);
+  await page.click('[data-example="order.drawio"]');
+  await drawn(8);
+  assert.deepEqual(await visible(), [true, true, false]);
+});
+
+await step('texts in class and entity diagrams are shown as they are', async () => {
+  const texts = ['a; b', '#1', 'x #35; y', '<b>T</b>', 'Map<K, List<V>>', '&amp; &', '100%% sure', '%%{init: {}}%%', 'end', 'note: x', 'A-->B: z', '"quoted"', "it's", '`code`', '[else]', '\\server\\x', 'x \\', '{a: 1}', '}', '+1', 'f(', 'a) b',
+    'namespace X', 'direction LR', '- item', '1. one', '**bold**', '__init__(self)', '~~s~~', 'x*', 'x$', '$$x$$', '[x](javascript:alert(1))', 'https://example.com/a_b', '# x', 'constructor', '__proto__', 'PK', 'int x', 'click A',
+    'accTitle: x', '<script>window.hacked=1</script>', '<img src=x onerror="window.hacked=1">'];
+  const plain = (text) => text.replace(/[\s\u200b\ufeff]+/g, '').replace(/ˋ/g, '`');
+  const other = box('b', 'Other', ['+ x: int', null], [400, 0]);
+  const table = (id, title, x) => box(id, title, [['PK', 'id int']], [x, 0]);
+  const feet = 'startArrow=ERmandOne;endArrow=ERzeroToMany;';
+  const places = {
+    'title of a class': (text) => [box('a', text, ['+ x: int', null]), other],
+    member: (text) => [box('a', 'A', ['+ x: int', text, null, '+ f()']), other],
+    relation: (text) => [box('a', 'A', ['+ x: int', null]), other, arrow('e', 'a', 'b', text, '')],
+    count: (text) => [box('a', 'A', ['+ x: int', null]), other, arrow('e', 'a', 'b', '', ''), onArrow('e', text, 0.9)],
+    note: (text) => [box('a', 'A', ['+ x: int', null]), other, shape('n', text, [0, 300], 'shape=note;')],
+    'title of a table': (text) => [table('a', text, 0), table('b', 'B', 400), arrow('e', 'a', 'b', '', feet)],
+    'relation of tables': (text) => [table('a', 'A', 0), table('b', 'B', 400), arrow('e', 'a', 'b', text, feet)],
+  };
+  const items = Object.entries(places).flatMap(([place, cells]) => texts.map((text) => ({ place, text, code: convert(model(...cells(text)))[0].code })));
+  const shown = await page.evaluate(async (codes) => {
+    const all = [];
+    for (const [index, code] of codes.entries()) {
+      try {
+        const { svg } = await window.mermaid.render(`text-${index}`, code);
+        const image = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg');
+        for (const element of image.querySelectorAll('style, defs, marker')) element.remove();
+        all.push(image.textContent);
+      } catch (error) {
+        all.push(`${error}`);
+      }
+    }
+    return all;
+  }, items.map((item) => item.code));
+  assert.deepEqual(items.filter(({ text }, i) => !plain(shown[i]).includes(plain(text))).map(({ place, text }) => `${place}: ${text}`), []);
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
 });
 
 await step('texts in sequence diagrams are shown as they are', async () => {

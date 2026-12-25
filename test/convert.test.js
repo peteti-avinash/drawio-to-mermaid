@@ -101,7 +101,17 @@ test('tables and classes become one box, and arrows to a row go to the box', () 
     shape('t', 'User', [0, 0, 100, 90], 'swimlane;childLayout=stackLayout;'),
     shape('r1', 'id: int', [0, 30, 100, 30], 'text;', 't'), shape('r2', 'name: text', [0, 60, 100, 30], 'text;', 't'),
   ];
-  assert.deepEqual(lines(...table, shape('b', 'B', [0, 200]), arrow('e', 'r2', 'b')), ['user["User<br/>id: int<br/>name: text"]', 'b["B"]', 'user --> b']);
+  const cells = [...table, shape('b', 'B', [0, 200], 'rhombus;'), arrow('e', 'r2', 'b')];
+  assert.deepEqual(lines(...cells), ['user["User<br/>id: int<br/>name: text"]', 'b{"B"}', 'user --> b']);
+  assert.deepEqual(notes(...cells).tables, ['User']);
+});
+
+test('a table below a flow is its background, but loose numbers next to a table are no part of it', () => {
+  const table = [shape('t', 'Lanes', [0, 0, 400, 300], 'shape=table;childLayout=tableLayout;'), shape('r', '', [0, 30, 400, 270], 'shape=tableRow;', 't'), shape('p', 'Sales', [0, 0, 60, 270], 'shape=partialRectangle;', 'r')];
+  const [one, two] = [shape('x', 'One', [100, 50]), shape('y', 'Two', [250, 50])];
+  assert.deepEqual(lines(...table, one, two, arrow('e', 'x', 'y')), ['subgraph lanes ["Lanes<br/>Sales"]', 'direction LR', 'one["One"]', 'two["Two"]', 'end', 'one --> two']);
+  const count = shape('n', '1', [380, 100, 0, 0], 'edgeLabel;');
+  assert.deepEqual(lines(...table, shape('z', 'Z', [600, 100], 'rhombus;'), arrow('e', 't', 'z'), count).slice(0, 1), ['lanes["Lanes<br/>Sales"]']);
 });
 
 test('data around a shape: labels, placeholders and links', () => {
